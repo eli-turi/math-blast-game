@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Math Blast: Number Puzzle</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #0d0e15;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 480px;
+            padding: 10px;
+        }
+        /* Khu vực hiển thị thông tin */
+        #header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .score-box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 8px 15px;
+            border-radius: 8px;
+            border: 1px solid #2a2d44;
+            text-align: center;
+        }
+        .score-label {
+            font-size: 12px;
+            color: #8a8fbc;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .score-val {
+            font-size: 20px;
+            font-weight: bold;
+            color: #00ffcc;
+        }
+        /* Khu vực Target đặc biệt rực rỡ */
+        #target-box {
+            background: rgba(255, 0, 128, 0.1);
+            border: 2px solid #ff007f;
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.5);
+            padding: 10px 25px;
+            border-radius: 12px;
+            text-align: center;
+            animation: pulse 2s infinite;
+        }
+        #target-box.perfect-flash {
+            animation: flash-green 0.5s ease-out;
+        }
+        #target-label {
+            font-size: 14px;
+            color: #ff66b2;
+            font-weight: bold;
+            letter-spacing: 1.5px;
+        }
+        #target-val {
+            font-size: 32px;
+            font-weight: 900;
+            color: #ff007f;
+            text-shadow: 0 0 10px #ff007f;
+        }
+        /* Canvas chính */
+        canvas {
+            background-color: #151623;
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            border: 2px solid #2a2d44;
+            touch-action: none; /* Ngăn chặn cuộn trang trên mobile */
+        }
+        /* Màn hình Game Over */
+        #game-over-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 14, 21, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+        #game-over-screen.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #game-over-screen h1 {
+            font-size: 42px;
+            color: #ff0055;
+            text-shadow: 0 0 20px rgba(255, 0, 85, 0.6);
+            margin-bottom: 20px;
+        }
+        #final-score {
+            font-size: 24px;
+            margin-bottom: 30px;
+        }
+        .btn {
+            background: linear-gradient(45deg, #00ffcc, #0077ff);
+            border: none;
+            padding: 12px 35px;
+            color: #0d0e15;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.4);
+            transition: transform 0.2s;
+        }
+        .btn:hover {
+            transform: scale(1.05);
+        }
+        /* Hiệu ứng hoạt họa */
+        @keyframes pulse {
+            0% { box-shadow: 0 0 10px rgba(255, 0, 127, 0.4); }
+            50% { box-shadow: 0 0 20px rgba(255, 0, 127, 0.8); }
+            100% { box-shadow: 0 0 10px rgba(255, 0, 127, 0.4); }
+        }
+        @keyframes flash-green {
+            0% { background: rgba(0, 255, 204, 0.8); box-shadow: 0 0 40px #00ffcc; }
+            100% { background: rgba(255, 0, 128, 0.1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="header">
+            <div class="score-box">
+                <div class="score-label">Score</div>
+                <div id="score" class="score-val">0</div>
+            </div>
+            
+            <div id="target-box">
+                <div id="target-label">TARGET</div>
+                <div id="target-val">20</div>
+            </div>
+
+            <div class="score-box">
+                <div class="score-label">Best</div>
+                <div id="highscore" class="score-val">0</div>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="440" height="620"></canvas>
+    </div>
+
+    <div id="game-over-screen">
+        <h1>GAME OVER</h1>
+        <p id="final-score">Điểm số của bạn: 0</p>
+        <button class="btn" onclick="resetGame()">Chơi Lại</button>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- CẤU HÌNH HỆ THỐNG GAME ---
+const GRID_SIZE = 8;
+const CELL_PADDING = 4;
+const BOARD_MARGIN = 15;
+const BOARD_WIDTH = canvas.width - (BOARD_MARGIN * 2);
+const CELL_SIZE = (BOARD_WIDTH - (CELL_PADDING * (GRID_SIZE - 1))) / GRID_SIZE;
+
+// Khu vực các khối chờ (Dock)
+const DOCK_Y = BOARD_MARGIN + BOARD_WIDTH + 30;
+const DOCK_HEIGHT = 120;
+
+// Trạng thái dữ liệu
+let grid = []; 
+let targetNumber = 20;
+let score = 0;
+let highscore = localStorage.getItem('math_blast_highscore') || 0;
+let dockBlocks = []; // Chứa 3 khối chờ
+
+// Cấu trúc định hình các khối gạch tiêu chuẩn (Mẫu ma trận khối)
+const BLOCK_SHAPES = [
+    [[1]], // Khối đơn
+    [[1, 1]], // Khối I ngắn
+    [[1, 1, 1]], // Khối I dài 3 ô
+    [[1, 1], [1, 1]], // Khối vuông 2x2
+    [[1, 1, 1], [0, 1, 0]], // Khối chữ T
+    [[1, 1], [1, 0]], // Khối chữ L nhỏ
+    [[1, 0], [1, 0], [1, 1]] // Khối chữ L lớn
+];
+
+// Định nghĩa màu sắc Neon cho các giá trị số
+const NUMBER_COLORS = {
+    1: '#ff3333', 2: '#ff9933', 3: '#ffff33', 
+    4: '#33ff33', 5: '#33ffff', 6: '#3333ff', 
+    7: '#9933ff', 8: '#ff33ff', 9: '#ff3399'
+};
+
+// Trạng thái tương tác chuột/touch
+let selectedBlock = null;
+let dragOffset = { x: 0, y: 0 };
+let originalDockIndex = -1;
+
+document.getElementById('highscore').innerText = highscore;
+
+// --- KHỞI TẠO GAME ---
+function init() {
+    // Khởi tạo lưới trống 8x8
+    grid = [];
+    for (let r = 0; r < GRID_SIZE; r++) {
+        grid[r] = [];
+        for (let c = 0; c < GRID_SIZE; c++) {
+            grid[r][c] = null; // null tức là ô trống
+        }
+    }
+    score = 0;
+    updateScoreUI();
+    generateNewTarget();
+    generateDockBlocks();
+    gameLoop();
+}
+
+// Tạo ngẫu nhiên Target từ 15 đến 35
+function generateNewTarget() {
+    targetNumber = Math.floor(Math.random() * 21) + 15;
+    document.getElementById('target-val').innerText = targetNumber;
+}
+
+// Tạo ra cấu trúc dữ liệu cho 1 khối hình cụ thể kèm số ngẫu nhiên
+function createRandomBlock(shapeTemplate, index) {
+    let shape = [];
+    for(let r = 0; r < shapeTemplate.length; r++) {
+        shape[r] = [];
+        for(let c = 0; c < shapeTemplate[r].length; c++) {
+            if(shapeTemplate[r][c] === 1) {
+                // Gán số ngẫu nhiên từ 1 đến 9 cho các ô có gạch
+                shape[r][c] = Math.floor(Math.random() * 9) + 1;
+            } else {
+                shape[r][c] = 0;
+            }
+        }
+    }
+
+    // Tính kích thước hiển thị thu nhỏ tại khu vực chờ (Dock)
+    const scale = 0.6;
+    const blockW = shape[0].length * CELL_SIZE * scale;
+    const blockH = shape.length * CELL_SIZE * scale;
+    
+    // Chia khu vực đáy làm 3 vị trí bằng nhau
+    const dockSlotWidth = canvas.width / 3;
+    const defaultX = (dockSlotWidth * index) + (dockSlotWidth - blockW) / 2;
+    const defaultY = DOCK_Y + (DOCK_HEIGHT - blockH) / 2;
+
+    return {
+        shape: shape,
+        x: defaultX,
+        y: defaultY,
+        defaultX: defaultX,
+        defaultY: defaultY,
+        scale: scale,
+        isDragging: false
+    };
+}
+
+// Tạo mới hoàn toàn 3 khối ở hàng chờ
+function generateDockBlocks() {
+    dockBlocks = [];
+    for (let i = 0; i < 3; i++) {
+        let randomShape = BLOCK_SHAPES[Math.floor(Math.random() * BLOCK_SHAPES.length)];
+        dockBlocks.push(createRandomBlock(randomShape, i));
+    }
+}
+
+function updateScoreUI() {
+    document.getElementById('score').innerText = score;
+    if (score > highscore) {
+        highscore = score;
+        localStorage.setItem('math_blast_highscore', highscore);
+        document.getElementById('highscore').innerText = highscore;
+    }
+}
+
+// --- HÀM VẼ (RENDER) ---
+function drawBoard() {
+    for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+            let x = BOARD_MARGIN + c * (CELL_SIZE + CELL_PADDING);
+            let y = BOARD_MARGIN + r * (CELL_SIZE + CELL_PADDING);
+            
+            if (grid[r][c] === null) {
+                // Ô trống: vẽ nền tối mờ
+                ctx.fillStyle = '#1e2030';
+                ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+                ctx.strokeStyle = '#2a2d44';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+            } else {
+                // Ô có khối: Vẽ màu neon dựa trên con số
+                let num = grid[r][c];
+                drawNeonBlockUnit(x, y, CELL_SIZE, num);
+            }
+        }
+    }
+}
+
+// Vẽ một ô vuông đơn lẻ có chứa số kèm hiệu ứng viền sáng nhạt
+function drawNeonBlockUnit(x, y, size, num) {
+    let color = NUMBER_COLORS[num] || '#ffffff';
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, size, size);
+    
+    // Viền khối trong suốt tăng độ bóng bẩy
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+
+    // Vẽ text số ở tâm
+    ctx.fillStyle = '#0d0e15'; // Chữ tối màu tương phản cao với nền neon
+    ctx.font = `bold ${size * 0.5}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(num, x + size / 2, y + size / 2);
+}
+
+// Vẽ toàn bộ các khối ở khay chờ
+function drawDock() {
+    // Vẽ nền mờ phân ranh giới khu vực chờ
+    ctx.fillStyle = '#11121a';
+    ctx.fillRect(0, DOCK_Y - 10, canvas.width, DOCK_HEIGHT + 20);
+
+    dockBlocks.forEach((block, index) => {
+        if (!block) return; // Khối đã được đặt vào bàn cờ thành công
+        
+        let currentCellSize = CELL_SIZE * block.scale;
+        
+        for (let r = 0; r < block.shape.length; r++) {
+            for (let c = 0; c < block.shape[r].length; c++) {
+                if (block.shape[r][c] > 0) {
+                    let x = block.x + c * currentCellSize;
+                    let y = block.y + r * currentCellSize;
+                    drawNeonBlockUnit(x, y, currentCellSize, block.shape[r][c]);
+                }
+            }
+        }
+    });
+}
+
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawBoard();
+    drawDock();
+    requestAnimationFrame(gameLoop);
+}
+
+// --- LOGIC XỬ LÝ VA CHẠM VÀ KÉO THẢ ---
+function getCanvasCoordinates(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    
+    // Tính toán tỉ lệ scale thực tế của canvas so với tọa độ màn hình CSS
+    return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
+}
+
+function onStart(e) {
+    const pos = getCanvasCoordinates(e);
+    
+    // Tìm kiếm xem người chơi có chạm trúng khối nào trong Dock không
+    for (let i = 0; i < dockBlocks.length; i++) {
+        let block = dockBlocks[i];
+        if (!block) continue;
+
+        let blockW = block.shape[0].length * CELL_SIZE * block.scale;
+        let blockH = block.shape.length * CELL_SIZE * block.scale;
+
+        if (pos.x >= block.x && pos.x <= block.x + blockW &&
+            pos.y >= block.y && pos.y <= block.y + blockH) {
+            
+            selectedBlock = block;
+            originalDockIndex = i;
+            selectedBlock.isDragging = true;
+            selectedBlock.scale = 1.0; // Phóng to khối bằng kích thước thật lưới khi cầm lên
+
+            // Căn lề lệch để ngón tay không đè che khuất số
+            dragOffset.x = blockW / 2;
+            dragOffset.y = blockH * 1.2; 
+            
+            selectedBlock.x = pos.x - dragOffset.x;
+            selectedBlock.y = pos.y - dragOffset.y;
+            break;
+        }
+    }
+}
+
+function onMove(e) {
+    if (!selectedBlock) return;
+    const pos = getCanvasCoordinates(e);
+    selectedBlock.x = pos.x - dragOffset.x;
+    selectedBlock.y = pos.y - dragOffset.y;
+}
+
+function onEnd(e) {
+    if (!selectedBlock) return;
+
+    // Tìm tọa độ tương ứng trên lưới 8x8
+    let gridC = Math.round((selectedBlock.x - BOARD_MARGIN) / (CELL_SIZE + CELL_PADDING));
+    let gridR = Math.round((selectedBlock.y - BOARD_MARGIN) / (CELL_SIZE + CELL_PADDING));
+
+    if (canPlaceBlock(selectedBlock, gridR, gridC)) {
+        placeBlock(selectedBlock, gridR, gridC);
+        dockBlocks[originalDockIndex] = null; // Xóa khỏi danh sách chờ
+
+        // Kiểm tra và triệt tiêu hàng
+        checkAndBlast();
+
+        // Nếu cả 3 khối ở lượt này đã được dùng hết -> Đẻ ra 3 khối mới
+        if (dockBlocks.every(b => b === null)) {
+            generateDockBlocks();
+        }
+
+        // Kiểm tra xem người chơi còn nước đi hợp lệ không
+        if (checkGameOver()) {
+            endGame();
+        }
+    } else {
+        // Thả sai vị trí -> Trả về khay chứa mặc định ban đầu
+        selectedBlock.scale = 0.6;
+        selectedBlock.x = selectedBlock.defaultX;
+        selectedBlock.y = selectedBlock.defaultY;
+    }
+
+    selectedBlock.isDragging = false;
+    selectedBlock = null;
+}
+
+// Kiểm tra tính hợp lệ của việc đặt khối tại tọa độ (startRow, startCol)
+function canPlaceBlock(block, startRow, startCol) {
+    for (let r = 0; r < block.shape.length; r++) {
+        for (let c = 0; c < block.shape[r].length; c++) {
+            if (block.shape[r][c] > 0) {
+                let targetR = startRow + r;
+                let targetC = startCol + c;
+
+                // Ra ngoài biên lưới
+                if (targetR < 0 || targetR >= GRID_SIZE || targetC < 0 || targetC >= GRID_SIZE) {
+                    return false;
+                }
+                // Ô đã bị chiếm dụng từ trước
+                if (grid[targetR][targetC] !== null) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// Đổ dữ liệu số từ khối gạch vào ma trận lưới
+function placeBlock(block, startRow, startCol) {
+    for (let r = 0; r < block.shape.length; r++) {
+        for (let c = 0; c < block.shape[r].length; c++) {
+            if (block.shape[r][c] > 0) {
+                grid[startRow + r][startCol + c] = block.shape[r][c];
+            }
+        }
+    }
+}
+
+// --- CƠ CHẾ TRIỆT TIÊU & TÍNH TOÁN (BLAST MECHANIC) ---
+function checkAndBlast() {
+    let fullRows = [];
+    let fullCols = [];
+
+    // 1. Quét tìm các hàng ngang đầy ô
+    for (let r = 0; r < GRID_SIZE; r++) {
+        if (grid[r].every(cell => cell !== null)) {
+            fullRows.push(r);
+        }
+    }
+
+    // 2. Quét tìm các hàng dọc đầy ô
+    for (let c = 0; c < GRID_SIZE; c++) {
+        let isFull = true;
+        for (let r = 0; r < GRID_SIZE; r++) {
+            if (grid[r][c] === null) {
+                isFull = false;
+                break;
+            }
+        }
+        if (isFull) fullCols.push(c);
+    }
+
+    let pointsGained = 0;
+    let anyPerfect = false;
+
+    // Danh sách các ô sẽ bị xóa sau khi hoàn thành tính toán điểm
+    let cellsToRemove = []; 
+    for (let r = 0; r < GRID_SIZE; r++) cellsToRemove[r] = [];
+
+    // Xử lý tính toán điểm cho hàng ngang đầy
+    fullRows.forEach(r => {
+        let totalSum = 0;
+        for (let c = 0; c < GRID_SIZE; c++) {
+            totalSum += grid[r][c];
+            cellsToRemove[r][c] = true;
+        }
+
+        if (totalSum === targetNumber) {
+            pointsGained += 500; // Perfect Blast
+            anyPerfect = true;
+        } else {
+            pointsGained += 100; // Normal Clear
+        }
+    });
+
+    // Xử lý tính toán điểm cho cột dọc đầy
+    fullCols.forEach(c => {
+        let totalSum = 0;
+        for (let r = 0; r < GRID_SIZE; r++) {
+            totalSum += grid[r][c];
+            cellsToRemove[r][c] = true;
+        }
+
+        if (totalSum === targetNumber) {
+            pointsGained += 500;
+            anyPerfect = true;
+        } else {
+            pointsGained += 100;
+        }
+    });
+
+    // Thực hiện xóa các khối và cộng điểm
+    if (fullRows.length > 0 || fullCols.length > 0) {
+        for (let r = 0; r < GRID_SIZE; r++) {
+            for (let c = 0; c < GRID_SIZE; c++) {
+                if (cellsToRemove[r][c]) {
+                    grid[r][c] = null;
+                }
+            }
+        }
+
+        score += pointsGained;
+        updateScoreUI();
+
+        // Nếu ăn được điểm Perfect, tạo hiệu ứng nhấp nháy xanh tại vùng hiển thị Target
+        if (anyPerfect) {
+            const targetBox = document.getElementById('target-box');
+            targetBox.classList.add('perfect-flash');
+            setTimeout(() => targetBox.classList.remove('perfect-flash'), 500);
+        }
+
+        // Thay đổi Target Number sang số mục tiêu mới
+        generateNewTarget();
+    }
+}
+
+// --- KIỂM TRA ĐIỀU KIỆN THUA CUỘC ---
+function checkGameOver() {
+    // Duyệt qua tất cả các khối còn tồn tại trong Dock gạch chờ
+    for (let i = 0; i < dockBlocks.length; i++) {
+        let block = dockBlocks[i];
+        if (!block) continue;
+
+        // Thử ướm thử vào mọi ô trống trên lưới xem còn nhét được vào đâu không
+        for (let r = 0; r < GRID_SIZE; r++) {
+            for (let c = 0; c < GRID_SIZE; c++) {
+                if (canPlaceBlock(block, r, c)) {
+                    return false; // Vẫn tìm được ít nhất 1 chỗ đặt -> Chưa thua
+                }
+            }
+        }
+    }
+    return true; // Tất cả các khối chờ không thể nhét vào đâu được nữa -> Thua cuộc
+}
+
+function endGame() {
+    document.getElementById('final-score').innerText = `Điểm số của bạn: ${score}`;
+    document.getElementById('game-over-screen').classList.add('active');
+}
+
+function resetGame() {
+    document.getElementById('game-over-screen').classList.remove('active');
+    init();
+}
+
+// --- SỰ KIỆN ĐIỀU KHIỂN CHUỘT / CẢM ỨNG ---
+canvas.addEventListener('mousedown', onStart);
+canvas.addEventListener('mousemove', onMove);
+window.addEventListener('mouseup', onEnd);
+
+canvas.addEventListener('touchstart', onStart, { passive: true });
+canvas.addEventListener('touchmove', onMove, { passive: true });
+window.addEventListener('touchend', onEnd);
+
+// Khởi chạy game lần đầu tiên khi tải trang
+init();
+</script>
+
+</body>
+</html>
